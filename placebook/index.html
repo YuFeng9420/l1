@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<title>地点本</title>
+<meta name="description" content="记录地点：名称 + 图文备注，支持拼音首字母搜索，数据只保存在本机。">
+<meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1211" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="地点本">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#FAF9F6; --card:#FFFFFF; --line:#E9E6DF; --line2:#F0EDE7;
+  --text:#171A18; --sub:#8B8C85; --accent:#1F6F5C; --accent-ink:#FFFFFF;
+  --shadow:0 1px 2px rgba(23,26,24,.05),0 8px 24px rgba(23,26,24,.05);
+  --row-press:#F1EEE7;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0F1211; --card:#171B19; --line:#272C29; --line2:#1F2422;
+    --text:#ECEFEC; --sub:#8C938E; --accent:#4FBF9F; --accent-ink:#08201A;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+    --row-press:#1E2422;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--text); overscroll-behavior-y:none;
+  font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro SC","PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* ---------- 顶部搜索 ---------- */
+.bar{
+  position:sticky; top:0; z-index:10; display:flex; gap:10px; align-items:center;
+  max-width:680px; margin:0 auto;
+  padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;
+  background:var(--bg); border-bottom:1px solid transparent;
+  transition:border-color .2s;
+}
+.bar.scrolled{border-bottom-color:var(--line)}
+.search{position:relative;flex:1 1 auto;min-width:0}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:17px;height:17px;stroke:var(--sub);pointer-events:none}
+#q{
+  width:100%; height:44px; padding:0 38px 0 35px; border-radius:14px;
+  background:var(--card); border:1px solid var(--line); outline:none;
+  font-size:16px; -webkit-appearance:none; appearance:none;
+  transition:border-color .18s, box-shadow .18s;
+}
+#q::placeholder{color:var(--sub)}
+#q:focus{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 12%,transparent)}
+#q::-webkit-search-cancel-button{display:none}
+.clear{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  color:var(--sub);background:transparent;
+}
+.clear:active{background:var(--row-press)}
+.add{
+  flex:none; width:44px;height:44px;border-radius:14px;background:var(--accent);color:var(--accent-ink);
+  display:grid;place-items:center;box-shadow:var(--shadow);
+}
+.add svg{width:22px;height:22px}
+.add:active{transform:scale(.95)}
+
+/* ---------- 列表 ---------- */
+.list{padding:2px 14px calc(env(safe-area-inset-bottom) + 40px);max-width:680px;margin:0 auto}
+.row{
+  display:flex;align-items:center;gap:12px;padding:12px 4px;
+  border-bottom:1px solid var(--line2); position:relative; border-radius:12px;
+}
+.row:last-child{border-bottom-color:transparent}
+.row:active{background:var(--row-press)}
+.av{
+  flex:none;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;
+  font-size:16px;font-weight:600;letter-spacing:.5px;
+  background:color-mix(in srgb,var(--c) 16%,transparent);
+  color:var(--c);
+}
+.mid{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:1px}
+.nm{font-size:16.5px;font-weight:600;letter-spacing:.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cnt{
+  flex:none;display:inline-flex;align-items:center;gap:3px;
+  font-size:11.5px;color:var(--sub);padding:2px 7px;border-radius:20px;background:var(--card);border:1px solid var(--line)
+}
+.cnt svg{width:11px;height:11px;stroke:currentColor}
+.chev{flex:none;width:16px;height:16px;stroke:var(--line);stroke-width:2.2}
+
+/* ---------- 空状态 ---------- */
+.empty{padding:18vh 34px 0;text-align:center;color:var(--sub);max-width:420px;margin:0 auto}
+.empty .ic{width:52px;height:52px;margin:0 auto 14px;opacity:.45}
+.empty h2{font-size:16px;font-weight:600;color:var(--text);margin:0 0 6px}
+.empty p{margin:0;font-size:13.5px;line-height:1.7}
+.empty b{color:var(--accent);font-weight:600}
+
+/* ---------- 详情 ---------- */
+.detail{
+  position:fixed;inset:0;z-index:20;background:var(--bg);
+  display:flex;flex-direction:column;
+  transform:translateX(100%);visibility:hidden;
+  transition:transform .26s cubic-bezier(.22,.8,.24,1), visibility .26s;
+  will-change:transform;
+}
+.detail.open{transform:translateX(0);visibility:visible}
+.dbar{
+  flex:none;display:flex;align-items:center;gap:6px;max-width:680px;width:100%;margin:0 auto;
+  padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;
+}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--text)}
+.icon-btn:active{background:var(--row-press)}
+.icon-btn.back svg{width:24px;height:24px;stroke:var(--text)}
+.status{flex:1 1 auto;text-align:center;font-size:12px;color:var(--sub);transition:opacity .3s;opacity:0}
+.status.on{opacity:1}
+.status.dirty{color:var(--sub)}
+.icon-btn.del{color:#D9534F}
+.icon-btn.del svg{width:18px;height:18px;stroke:currentColor}
+.dbody{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 20px calc(env(safe-area-inset-bottom) + 60px);width:100%;max-width:680px;margin:0 auto}
+.lbl{font-size:11.5px;color:var(--sub);letter-spacing:.6px;margin:18px 0 6px}
+.lbl:first-child{margin-top:4px}
+#name{
+  width:100%;border:0;background:transparent;outline:none;padding:2px 0;
+  font-size:23px;font-weight:650;letter-spacing:.2px;line-height:1.35;
+}
+#name::placeholder{color:color-mix(in srgb,var(--sub) 60%,transparent);font-weight:600}
+#note{
+  width:100%;border:0;background:transparent;outline:none;resize:none;padding:2px 0;
+  font-size:16px;line-height:1.72;min-height:130px;overflow:hidden;
+}
+#note::placeholder{color:color-mix(in srgb,var(--sub) 72%,transparent)}
+.imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.thumb{
+  flex:0 0 auto;width:calc((100% - 16px) / 3);max-width:132px;
+  position:relative;aspect-ratio:1;border-radius:13px;overflow:hidden;background:var(--card);
+  border:1px solid var(--line);display:block;
+}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .25s}
+.thumb img.in{opacity:1}
+.thumb:active{transform:scale(.98)}
+.addimg{
+  flex:0 0 auto;width:calc((100% - 16px) / 3);max-width:132px;
+  aspect-ratio:1;border-radius:13px;border:1.5px dashed var(--line);
+  display:grid;place-items:center;color:var(--sub);background:transparent;
+}
+.addimg svg{width:22px;height:22px;stroke:currentColor}
+.addimg:active{background:var(--card)}
+.dmeta{margin-top:26px;padding-top:14px;border-top:1px solid var(--line2);font-size:12px;color:var(--sub);line-height:1.9}
+.dmeta span{display:inline-block;margin-right:14px}
+
+/* ---------- 图片查看 ---------- */
+.viewer{
+  position:fixed;inset:0;z-index:40;background:#000;display:flex;align-items:center;justify-content:center;
+}
+.viewer img{max-width:100%;max-height:88%;object-fit:contain}
+.viewer .vbar{
+  position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;color:#fff;
+}
+.viewer .vbar button{color:#fff;font-size:14px;padding:10px 8px;opacity:.9}
+
+/* ---------- toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 30px);transform:translate(-50%,14px);
+  background:rgba(24,27,25,.92);color:#fff;font-size:13.5px;padding:10px 16px;border-radius:12px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:60;backdrop-filter:blur(8px)
+}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div id="home">
+  <div class="bar" id="bar">
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="搜索地点 / 拼音首字母" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus aria-label="搜索地点">
+      <button class="clear" id="clear" aria-label="清空" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <button class="add" id="add" aria-label="新建地点">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+  <main class="list" id="list"></main>
+  <div class="empty" id="empty" hidden>
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+    <h2 id="e-title">还没有地点</h2>
+    <p id="e-sub">点右上角 <b>+</b> 记下第一个地点</p>
+  </div>
+</div>
+
+<section class="detail" id="detail" aria-hidden="true">
+  <div class="dbar">
+    <button class="icon-btn back" id="back" aria-label="返回">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 19l-7-7 7-7"/></svg>
+    </button>
+    <div class="status" id="status">已保存</div>
+    <button class="icon-btn del" id="del" aria-label="删除地点">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+    </button>
+  </div>
+  <div class="dbody">
+    <div class="lbl">名称</div>
+    <input id="name" placeholder="地点名称" autocomplete="off" enterkeyhint="done">
+    <div class="lbl">备注</div>
+    <textarea id="note" placeholder="写下这个地点的备注…可插入图片" rows="1"></textarea>
+    <div class="imgs" id="imgs"></div>
+    <div class="dmeta" id="dmeta"></div>
+  </div>
+</section>
+
+<div class="viewer" id="viewer" hidden>
+  <img id="vimg" alt="">
+  <div class="vbar">
+    <button id="vclose">关闭</button>
+    <button id="vdel">删除图片</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<script>
+/* ========== 拼音首字母表 U+4E00–U+9FFF（离线内置） ========== */
+const PY_RAW = "ydkqsxhwzssxqbymgcczqpssqbycdscdqldylybsgjgypzjjfgcclzzbwdwzjljpfyynwjjtmyyzwzhflyppqhgccyhynjqyxxgjx乥sdsjnjjsmhml乲rxyfsnqsyzzqzgqllyjlgyzssecykyyhqwjssggyxyqyjtwkdjhychmyxjtlxjyqbyxdldwrrjjwysrldzjpcbzjjbrcfjlbczstzfxxthtrqgybdlyccscymmrfcyqzpwwjjyfcrwfdfzqpyddwyxkyjawjffxjpdftzyhhycyswccyqsclcxxwzcxnbgnnxbxlzsqsbsjpysyzdhmdzbqbzcwdzzyytzhbtsyyfzgntnxqywqykbphglxgybfmjebjhhgqtjcysxstkzglyckglysmzxyalmeldccxgzyrjxsdltjzcqkcnnjwhjczzcqljststbnxbtyxceqxgkwjyflzqlyhjqspsfxlfpbysxxxydcczylllsjxfhjxpjbcffyabyxbhczbjyclwlczggbtssmdtjcxpthyqtgljscjfzkjzjqnlzwlslhdzbwjncjzyzsqnycqyrzcjjwybrtwpyftwexcskdzctbxhyzcayjxzcfbzzmjyxxcdczottbzljwfckszsxfyrlnygmbdthjxsqqccsbxrytsyfbjdztgbcnclcyzzpsacyzqscjcshzqydxlbpjllmqxtydzxsqjtzpxlcglqdcwjbhctdjjsfxyejjtlbgxsxjmyjjqpfzasyjncydjxkjcdjszcbartcclnjqmwnqnclllkbybzzsyhqcltwlccrshllzntylnewyzyxczxxgdkdmtcedeqtsyys兙d兛d兝兞sd兡j兣hrwnqlybglxhlgtgxbqjdz兺yjsjyjcjmrnymgrcjczgjmzmgxmmryxkjnymsgmzzymklfxmbdtgfbhcjykylpfmdxlqjjsmtqgzsjlqdldgjycalcmzcsdjllnxdjffffjczfmzffpfkhkgdpkxktacjdhhzdddrrcfqyjkqccwjdxhwjlyllzgcfcqdsmlzpbjjplsbcjggdckkdezsqcckjgcgkdjtjllzycxklqccgjcltfpcqczgwbjdqydjjbyjhsjddwgfsjgdkccctllpspkjgqjhzzljplgjgjjthjjyjzczmlzlyqbgjwmljkxzdznjqsyzmljlljkywxmkjlhskjgbmclyymkxjqlbmclkmdxxkwyxwslmlpsjqjjqxyqfjtjdxmxxllcrqbsyjbgwy匁xggbcyxpjtgpepfgdjgbhbncfjyzjkjkhxqfgqzkfhygkhdkllsdjjxpqykybnqsxqnszswhbsxwhxwbzzxdmndjbsbkbbzklylxgwxjjwaqzmywsjqlcjxxjqwjeqxscwetlzhlyyysdzpyqyzcmtlshtzcfycyxyljsdcjjagyslcllyyysglqqq厼ldxzsccccadycjysfsgbfrlszqsbxjpsjwsdrckgjlgdkzjzbdktcsyqpyhstcldj叾hmxmcgxyzhjdctmhltxzxylamohyjcltyfbqqjbfbdfehtksqhzywwcnxxcdwhhwgyjlegwdmcwgfjhcsntfydolbyghqwesjpwnmlrydzsztxyqpzgcwhhnxpyhshmdqzxztdppbfyhzhhjyfdzwkgkzbldntsxhqeegzxylzmmzyjzgszxhhkhtxexxwylyapsthxdwhzydpxagkydxbynhxkd哛jnmyhylpmgocslnzhkxxlbzzlbmlsfbhhgcgyyggbhscyajtywlxtzqcwzydqdqm唜gd唟llszhlsjzwfyhqswscelqajynytlsxthazgkzzsdhlacqtwwcdgqqtddyzbcchyqzflxpslzygpzsznglydqtbdlxjtctajdkywnsyzljhhdzcwnxyzywmhychhhxhjkzwsxhdyxlyscqydpclyzwmyp喸kxyjlkzhtyhaxqsysgxasmchkdscrswjpwxsgzjlwwschs嗧hsqnhzsngndaqtbaalzzmsstdqjcjktscjaxplggjhhgoxzcxpdmmhldgtybysjmxhmrzplxjzckzxshflqxctdhxezfchzccdjtcjyxqhlxdhypjqxnlsyydzozjnyxqezysjyayjkypdgxddxsppyzndlthrhhydxzjjhtcxmctlhbynyhmhzllxnamylllpdcppxhmxdkycyrdltxjchhznxzlcclylnzsxzjzzlnn囕lwhyqsnjhxyntttkyjpychhyegkcwtwlgqrlggtgtygyhpyhylqyqgcwyqkpyyyttttlhyhlltyttsplkyzxgtwgpydqqzzdqxskcqnmjjzzbxyqmjrtffbtkhzkbjdjjkdjjtlbwfzpptkqtztgpdwntpjyfalqmkgxfdclzfhzclllladpmxdjhlcclgyhdzfgyddgcyyfgydxkssebdhykdkdkhnaxxybpbyyhxccgabdqyjxdmljcsqzllpchbsxgjyndybyqspqwjlzktddtaccbkzdyzypjzqsjnkktknjdjgyepgtlfyqkasdntcyhblgdzhbbydmjragkzyheyybjmcdtyfzjjhgcjpljhldwxjjkytcyksssmtwcttqzlpbszdtwzxgzagyxtywxlhlcpbclloqmmzsslcmbjqsdzkydczxgqjdsmcytzqqlwzqzxssfpktfqmddzdsddtdwfhtdyzjaqjqkypbdjyyxtljhdrqxlxhaydhrjlklytwhllrllrcxylbwsrszzsymkzzhhkyhxksmcsyzgcjpbzbsqlfcxxxnxkxwwmsddyq夞ggqmmyhcdcttfgyyhgstttybykjdhkyjbelhdypjqnfxfdqkzhqkzbyjtzbxhfdxbdaswhawajldyjsfhbldnndnqjtjnchxfjsrfwhzfmdrfjyhwzpdjkzyjymfcyznynxfbytfwfwygdbnzzzdnytxzemmqbsqehxfzmbmflzzsrsymjgsxwzjsprydjsjgxhjjgljjynzzjxhgjkymlpeyycxysgqzswhwlyrjlpxslcxmfswwkcctnxnynpnjszhdzeptmmwywxyysywlxjqzqxzdclaeelmcpjpclwbxsqhfwwtffjtnqjhjqdxhwlbyzcfjlnlhyyjldxhhycstdywnrjtxywdrmdrqhwqcmfjdyzmhmayxjwmyzqtxdlmrspwwchajbxtgcypxyyrrclmpamgkqjszyjrmyjsnxtplnbappypylxmyzkynldgyjzczhnlmzhhanqmpgwqtzmxxmllhgdzxyhxkrxycjmffxyhjfsbssqlqxndycannmtcjcyprrnytyqnyymbmsxndlylysljnlqysxhmllyzlzjjjkymzcsfbzxxmstbjgnxyzhlsnmcqscyznfzlxbrnnnylmnrtgzqysatswryhyjzmzdhzgzdwybsscskxsyhytsxgcqgxzzbhyxjscrhmkkbscjjyjymkqhzjfnbhmqhysnjnzybknqmclgqhwlsnzswxkhljhyybqcbfcdsxdldspfzfskjjzwzxsddxjseeegjscssmgclxxhwwyllymwwwgydkzjgggtggsycknjwnjpcxbjjtqtjwdsspjxzxnzxwmelbtfsxtllxcljxjjljsxctnswxlahhhyqrwhsycsqrybyaywjejqfwqcqqcjqgxaldbzzyjgkgxpltqyfxjltpadkyqhpmatldpdzkxmtxybhblefxdleegqdymsawhzmlftwyqxlyqzljeeyxbqqffnlyxrdsctgjgxywlkllxqkcctlhjlqmkkzgcyygllljdzgydhzwxpysjbzjdzgyzzhywyfqytyzszyezklymhjjhtsmqwyzlkyywzcsrkqyqltcxwcdrjalwskzwbdcqyncjsrszjlkcdcdtlzzzacqqwzddxyplxcbqjylzlllqdtzjjyjyjzyxnyyynxjxkgdazwyrdljyyyrjlxlldyxjcykywnqcclddnyyykyckczhjxcclgzqjgjwggcqqjysbzzxyjxj巼xjfzbsbdsfnsfpzxhdwztdmpptflzzbzdmyypqjrsdzsqzsqxbdgcpzjwdwcsqzgmzhzzmwwfybpdgphtmjthzsmmbgzmbzjcfzhfzbbzmqcfmbcmcjxlgpnjbbxgyhyyjgptzgzmqbqdcgybjxlwzkydpdymgcftpfxyztzxdzxtgkmtybbclbjaskytssqyymscxfjeglsllszbqjjjaklyldlycctsxmcwfgkkbqxlllljyxtyltyxytdpjhnhgnkbyqnfjyyzbyyessessgdyhfhwtcjbsdzjtfdmxhcnjzymqwsrxjdzjqptqbbsdjggfbkjbxdgqhmgwjjjgdllthzhhyyyyyhsxwtyyyccbdbpypzyccztjpzywcbdlfwzcwjdxxhyhlhwczxjtcclcdpxdjczczlyxjjsjbhfxwpywxzptdzzbdccjhjhmlxbqxxbylrddgjrrctttgytczwmxfytmmzcwjwxjywcskybzqccttqnhxnkxxkhkfhtswoccjybcmpzzykbnnzpbthhcdlsyddytyfjpxyngfxbyqxcbhxcbsxtyzdm怾ysnxsxlhkmzxlthdhkghxxsshqyhhcjyxglhzxcsnhekdtgqxqypkdheqtykcnymyyypkqyytjxzlthhqtbyqhxbmyhsqckwwyllhcyylnneqxqwmcfbdccmljggxdqktlxkgnqcdgzjwyjjlyhhqdttnwchhxcxwheszjydjccdbqcdgdnyxzdhcqrxcbmztqcbxwgqwyybxhmbymykdyecmkkyaqyngycslfykkqgyssqyshjgjcnxkzycxsbkyxhyylctycxqthysmgscpmmgcccccmtztasmgqzjhklosjylswtmqsyqkdzljqqyplcycztcqqpbbqjzclpkhqcyyxxdtdddsjcxffllchqxmjlwcjcxtspycxndtjshjwxdqqjckxyamylsjhmlalygxcyydmamdqmlmcznnyybzkkyflmchcmlhxrcjjhsylnmtjggzgywjxsrxcwjgjqhqzdqjdzjjzkjkgdzqgjjyjylxzhxcdqhhhestmhlfsbdjsyyshfyssczqlpbdrfrztzdkyyhsctgkwdqzrkmsynbcrxqbjyfbxpzzedzcjykbcjwhyjbqdzywnyszptdkzpfpbaztklqyhbbzpnbptyzzybhnydcpjmmcycqmzjfzzdcmnlfpbplngqjtbttajzpzbbdnjkljqylnbzqhksjznggqsczkyxchpzsnbcgzkddzqanzgjkdntlzldwjljzlywtxndjzjhxyatncbgtzcsskmnjbjytsrwxcpjwjjtkhtzplbhsnjzsyjbwbzyzlstlsbjhdwwqpslmmfbjdlajyzccjtbnnrzwqxcdslqgdsdpdzhjtqqpsqlyyjzlgnhyzlctcbjtktyczjtqkbpjlgmjzdmcsgpynjzjjyyknhrpwszxmtncszzyxhbyhyzaxywkcjdllckjjtjhgcxdxyjyczbywblwqcglzgjgqrqcczssbcrpcskydznljsqgxssjmecnstjtpbdlthzwhqwqtzexnqczgwesgssbybstscsjccgbfsdqszlccglllzghzqthcnmjgyzaznmckcstjmmzckbjygqljyjppldxrgzyxccsnhshhdznlchzjjcddcbcjxlbfqbczzwpqdnhxljcthqzjgylnlszzpcjdscqqhjqkdxkpbajyemsmjtzdxlcjyryynhjbngzzkmjxltbsllrtpylcsznxjhllhyllqqzqlxymrcwcxsljmczltzldwdjjllnzggjxppskygyggbfzpdkmwghcxmcgdxjmcjsdycabxjdlnbcddygskydqtxdjjyxmsaqazdcfslqxyjsjzylblxxwxqqzbjzlfbblylwdsljhxjyzjwtdjcyfqzqzzdzsxzzqlzcdzfchwspympqzmlpplffxjjnzzylsj旕yqzfpfzksywjjjhrdjzzxtxxglghtdxcskyswmmtcwybazbjkshfhgcxmhfqhyxxyzftsjyzbxyxpzlchmzmbxhzzssyfymncwdabazlxktcshhxkxjjzjsthygxsxyyhhhjwxkzxssbzzwwhhcwtzzzpjxsnxqqjgzyzawllcwxzfxgyxyhxmkyydwsqmnjnaycyspmjkhwcqhylajjmzxhmmcnzhbhxclxtjpltxyjhdyylttxfszhyxxsjbjyayrsmxyplckdlyhlxrlnllstyzyyqygyhhsccsmzctzcxhyqfbyyrpbflfqtntszlljmhwtcjqyzwtllmlm朩wmbzzs朰zrbpdddlgjjbxccsrzqqygwcsxfwzlxccrstdzmcyggdyqsgtjmwljmymmsyhbbjdgyxccpshxnzcsbsjwjgjmppwaffyfnxhydxzylremzgzcyhsszdlljcsqfzxxkptxzgxjjgbmyyysnbtylbnlhpfzdcyfbmgqrrmsszxysgtznnyddzcdgbjafjbdknzblcsszbsgcycjszlmlrszbzzldl栍llysxsqcqlyxzlsgkbrxbrbzcycxzjzeeyfgklzlyyhgzsgzlfjhgtgwkraajyzkzqtsshjjxdcyz桛yjlzyrzdqqhgjzxsscbtgjbbfrtjxllfqwjgslqtymblpzdxtzagbdhzzrbgjhwnjtjxlksqfsmwlldqysjtxkzscfwjlbxftzlljzllqblcqmqqcgcdfpbbhzczjlpyygjdtgwdcfczqyyyqysrclqzfklzzzgffcqnwglhjycjjszlqzzyjbjzzbpdccmhjgxdqdgdlzq椧fgpsytsdyfwwdjzhysxyycjcyhzwpbygxrylybhkjksfxtjjmmckhlltnyymsyxyzpdjjycdycwmdjjkqyrhllqxpsgtlwycljscbxjyzfnmlrgjjtyzbsyzmsjyjhgfzqmsyxrszcwtlrtqzsstkxgqggsptgcdnjsgcqcqhmxggztqydjkzdlbzsxjlhrqgggthqscpyhjhhgnygkggcmjdzllcclxqsftgzslllmlcskccbljzzszmmnytpzsxqhjcjyqxyexzqzcpshgzzysxcdfgmwqrllqxrfztlystctmjcsjjthjnxtnrztzfqrhqgllgcxszzjdjlxcytsjtlnyxhszxcgjzyqpylfhdjsbpcczgjjjqzjqdybssllcmyttmqtbhjqnnygjynqyqmzgcjkpdcgmyzhqllsllclmholzgdylfzsljcqzlylzcjeshnyllqxgjxlyjyyyxnbcljsswcqqcjyllcldqyllzllbnylgqchxyyqoxccqkyjxxhyklksxaqqccqkkkkcsgyxxyqxygwtjohthxpxxxxslcyeychzzcbwqbbwjqzscszsslzylgdesjzwmymcytsdsxxscjpqqsqylyfzychdjdzywcbtjsycjkcyddjlbdjjsodzyqysqkyxdhhgqjyohdyxwgmmmajdybbbppbcmhcbljzsmtxerxjmhqdstpjdcbssmsssthjtslmmtrcplzszmlqdsdmjmqpnqdxcfynnfsdqqyxhyaykqyddlqyyysszbydslntfgtzqbzmchdhczcwfdxtmqqsphqwwxsrgjcwtjtzzqmgwjjrjhttjbbgwzfxjhnqfxxqywyyhyscdydhhqmnmtmmchbszppzzgpmzfollcfwhmmsjzttdhlmyffytzzgzyskjjxqyjzqbhmbzclyghgfmshpcfzsnclpbqsnjyzslxjfpmtyjygbxlldlxpzjypjyhhzcywhjylsjexfsszywxkzjlladyslymqjpwxxhxsktqjezrpxxzghmhwqpwqlyjjqjjzszcfhjlchhnxjlqwzjhbmzyxbdhhypylhlhlgfwlcfyytlhjjcjmscpxstkpnhjxsntyxxtestjctlsslstdlllwwyhdhrjzsfgxssyczykwhtdhwjslhtzdqdjzxxqggyltzphcsqfzlnjtclzpfstpdynylgmjllycqhynsbchylhqyqtmzybbywrfqykjsyslzdyjmpxyyssrhzjnyqtqdfzbwwdwwrxcwhgyhxmkmyyyhmsmzhngcepmlqqmtcwctmhpxjpjjhfxyyzsjzhtybmstsyjdtqqqytlhynbyqzlcxcnzwsmylkfjxlwgbypjytysylymzcktdwlgsmzsylmpwlzwxwqzssazsyxyrhssntsrapccpwcmgdhhqzdzxfjhgzttsbjhgyzlzysmyclllybtyxhbbzjkssdmalhhycfygmqypjycqxjllljgclzgqlycjcctotyxmtmshllwcgfxymzmklpszzcxhhjyslctyjcyhxsgyxckxlzwpyjpdhjwpjpwsqqxlxxdhmrslzcyzwttcxkystzshbsccstplwsscjchjlcgcjssphylhfhhxjsxallnylmzdhzxylsxlwzykcldyahzcmgdyspjtqjzlngjpsjshctsdszlblmssmnyymjqbjhrcwtyydchqljapzwbgqybkfcmjwlzllyylszydwhxpsbcmljpscgbhxlqhyrljxyswxhxzlldfhlslymjlzyflyjycdrjlfsyzfsllcqyqfgjyhyszlylmstdjcyhbzllnwlxxygyyhhmgdhxxhhlzzjzxczzzcyqzfnjwpylcpkpyypmclqkdgxzggwqbdxzzkzfbxxlzxjtpjpttbytszzdwslchzhsltjxhqlhyxxxywzyswtmzkhlxzxzpyhgchkjfsyh烪tjrlxfjxptztwhplyxfcrhxshhkjxxyhzjdxjwylhyhmjtbflkhtxcwhcfwjzfpqrxqxcyyyjygrpxgscsxngqchkzdxhflxxhjjbyzwtqxxncyjjymswyjqrmhxzwfqsylzjzgbhynshbgttcsebhxxwxyhhxyxxsqyxmlywrgyqlxbbcljsylfcytjzyhyzawlhorjmksczjxxxyxchcytryxqjddsjfslyltsffyxlmtyjmzjyyyxltzcsxqzlhzxlwyxzhdnlxxhxjcdyhlbrlmbrllaxksllljlyxxlycrylcjcgqcmtlzllcyzzpzpcyawhjjfybdyyzsepckzdqyqpbpcjpdcyzbdbbcyydycnnpjmtmlrmfmmgwygbsjgyksmdqqqztxmkqwgxllpjgtbqcdjjjfpkjkcxbljmswmdtqjxldlppbxcwkcqqbfqjczagzgmykphyyfzykndkzmbpjyxpxthlfpnyygxjdbkxnhhjhzjxstrstldxskzysybmxjlxyslbzyslhxjpfxbqnbylljqkygzmcyzzymccsl猠lhzgwfwyxzmwcxtynhjhbyymcysbmhysmhdyshqyzchmjjmzcaahcfjbbhplxtylsxsdjgjdhkxxtxxnbhnmlngsltxmrhnlxqjxmzllyswqgdlbjhdcgjyqyymhwfmjybbbyjmjwjmdpwhxqldyapdfxxbcgjspckrssyzjmslbzzjfljjjlgxzgyxyxlszqyxbexyxhgcxbpldyhwecdwwcjmbtxchxyqxllxflyxlljlssfwdbzcmyjclmsytczbchqekcqbwlcgydblqppqzqfjqdjhymmcxtxdrmjwrhxcjzclqxdyynhyyhrslsrsywwzjymtltllgtqcjzyabtckzcjyccqljzqxalmzyyyzlwdxzxqdlljshgpjfjljhjabcqzdjgthhsstcyjlbswzlxjxrwgldlzrlzqtgsllllzlymxqgdzhgbdbhzpbrlw瓧x瓩bpfdwo瓰瓱瓲hlypc瓸jcc瓼dwbzpbzz甅cyqxldomzblzwpdwyygdstthcsqsccrsssyslfybbntyjsydfndpthtzzmbbmxlcmyffgtjjqwftmdpjwdnlbzcmmczgbdzlqlfyfhssmjylsdchdzjwjcctljcldtljjcpddpjdssdynndbjlggjzxsxnlycybjjqycbylzcfzppgkcxzdzfztjjfgsjxzbnzyjqttyjwhtyczhymdjxttmpxsplzcdwslshxybzgtfmmcjtacbbmgdkwycyzcdszzyhflyctygwhkjyylsjcxgywjcbllcsnddbtzbsclyzczzssqdllmqyyhfllqllxfdyhabxggnywyypllsdldllbjcyxjzmlhljdxyyqytdlllbbgbfdfbbbjzzmdpjhgclgmjjpgaehhbwcqxaxhhhzchxyphjaxhlphjpgpzjqcqzgjjzzgzdmqyybdzphyhybwhazyjhykfgdpfqsdlzmljxjpgalxzdaglmdgxmmzqytxdxxpfdmmssympfmdmmkxksyzyshdzkjsysmmzzzmsydnzzczxbplstmddnmxckjmztyymzmzzmsqhhdccjemxxkljstgwlsqlyjzllsjssdbpmhnlyjczyhmxxhhzcjmdhxtkgrmxfwmcgmwkdcksxqmmmfzzydkmsclcmpcgmwspxqpzdsslcjkyxtwlgjyahzjgzqwcsnxyhmmpmlkjxmhlmlgmxctkzmjjyszjsyszhsyjzjcdajzybsdqjzgwzkgxfkdmsdjlfmehkzqkjpeypzyszcdwyjffmzjylttdzzefmzlbnpplplpbpszalltylkckqzkgenqlhagyxydpxlgsxqqwq硛kxqclhyxxmlyccwlymqysky硳hlcjnszkpyzkcqzqljbdhdjhlasqlbydwqlwdnbqcryddztjybkbwszdxdtnpjdtctqdfxqqmgnseclstbhpwslctxxlpwydzklzygzcqapllkccylbqmqczqcljslqzdjxldthpjqdljjxzqdjyzhkzljcyqdyjppypeakjyrmpcbymcxkllzllfqpylllmbsgjcysslrsysqtmxyxqqzbdzrysyztffbzzsmzqhzssccmlyxwtpzgxzjgzgsjsgkddhtqggzllbjdzlcbchyxyzhzfyxxyzymsdbzzyjgtsmtfxqyxjssdgslnmdlrytzlryylxqhtxsrtzcgzxbnqqzfhykmzjbzymkbpnlyzpblmcnqyzzdsjzhjctshhyzzjrdyzhnfxglfxslkgjtctssyllgzrzbbjzzklpkbczyslxyxbjfpnjzzxcdwxzyjxzzdjjgggrsrjkmsmzjlsjywqs穒yhqjsxpjztzlsnshrnypjtwchklbsrzlcxwjqxqkysjycztlqzybbybwkjqdwwyzcytjcjxckcwdkkzhsgkdzxwwyyjqyytcytdjlxwkcckklcclzcqqdzlqlcsfqchqhsfsmqzzllbjjzbsjhtsjdysjqjpdlzcdcwjkjzzlpycgmzwdjjbsjqzsyzyhhxcbbjydssddzncglqmbtsfcbfdzdlznfgfjgfsmptjqlmblgqcyyxbqkdjjqsrfkztjdhczklbsdzcfytplljgjhtxzcsszzxstcygkgckgyoqxjplzpbbgtgyjzgczjszlbjlsjfzgkqqjcgyczpzqtldxrjxbsxxpzxhszyclwdxjjhxmfczpfzhqhqmqgkylyhtycgfrzgnqxcgpdlbzcsczqlljblhbdcypzzppdymtzsgyhckcpzjgslclnscdsldzxbmsdlddfjmkdjdhslzxlszqpqpgjllybdszgqlbzlslkyyhzttncjyqtzzfszqztlljtyyllqllqyzqlbdzlslyyzymdfszsnhlxznczqzbbwskrfbcyzmthblgjpycnzcstlxshtzcyzlzblfeqhlxflcjlyljqcbzlzjghsstbrmhxzhjzclxfnbgxgtqjcztmsfzkjmssnxljkbhszxntnlzdntlmsjxgzjgjczxyhyhwrwwqnztnfjscpzshzjfyrdjsfscjzhjfzqzchzlxfxsbzqlzsgyfttdcszxzjbqmszkjrhxjzcgbjkhcggtjkjqglxbxfgtrtylxjxgdtsjxhjzjjcwzlcqsbtxhqgxtxxhxftsdkfjhzyjfjxrzcdlljcqsqqzjwqxswqtwgwbzcgcllqzbclmqjtzgzxzxljfrmyzflxyszxxjkxrmjdzdmmyxbsqbhgzmwfwtgmxlzbyytgzyccdxyzxswg縇yjyznbgpzjcqsyxcxrtfyzgrhztxszzthcbfclsyxzlzqmzlmplmxzjssflbysmyqsxjzxrxsqzzzssljflczjrcrxhhzxqwdshxsjjhqcxjbdynsysxjbqlpxzzpymlxzkyxlxcjlcycrxzzlldlllsjyhzxhyjwkjrwyhcpsgnrzlfzwfzznsxgxflzsxzzzbfcsyjdbrjkrdhhgxjljjtgxjxxstjtjxlyxqfcsgswmsbctlqzzwlzzkxjmltmjwhsddbxgzhdlbmyjfrzfsgclyjbpmlysmsxlszjqqhjzfxgfqfqbpxzgyyqxgztcqwyltlgwwwwhwlfsfgzjmgmgbgtjfsyzzgzyzaflsspmlbflcwbjzcljjmzlpjjlymqdmylyfbgygqzmlyzdxqyxrqqqhsxyyqqygjtyxfsfsllgnqcyhycwfhcccfxbylypllzqxxxxxkqhhxshjzcfdsczjxcpzwhhhhhapylhalpqafyhxdyllkmzqgggddesrenzltzgchyppcsqjjhclljtolnjpzljlhymheydydsqycddhgzpndzclzywllznteytgxlhslpjjbdgwxpcdntjcklkclwkllcasstknzdnqnttlyyzssysszzryljqkcgbhhcrxrzydgrgcwcgzhffbppjfzynakrgywyqpqxxfkjtszzxswzddfbbqtbgtffznpzfpzxzpjszbmqhqcyxyldkljnypkygggdcjxxeahpnzgztzcmxcxmmjxnkszqnmnlwbwwxjjrhclstmcsjdzcxxtpcnpdtnnpglllzcjlspblpgjcdtnjnlyyrszffjfqwdpgzdwmrzcclodaxnssnyzrestyjwjyjdbcfxnmwttbqlwstszgybljpxglboclgpcbjftmxzljylzxcltpnclckxtfzjswcrxsfyszdkntlbyjcyjllstgqcbxnwzxbxklylhzlqzlnzcqwgzlgzjncjgcmnzzgjdzxtzjxycyycxxjyyxjjxsssjstssttppghtcsxwzdcsyfptfbchfbblzjclzzdbxgcxlqpxkfzflsyltywbmnjhskbmddbcysccldxycddqlyjjhmqllcsgljjsyfpyycayldjantqjpwycmmgqyysxdhqmzhszxpftwwzqswqrfkjlxjqqyfbrxjhlfwjgzyqacmyfrhccybyqwlpexcczsdyrlttdmqlykmbbgmyyjprkznpbsxyxbhyzdjdnghpmfsgbwfzmfqmmbzmzzcjjlcnyxyqgmlrygqccyhzlwjgcjchgmcjjfyzzjhycfrrcmtzqzxhfqgdjxccjeaqcrjyhpljlszdjrbcqhqdzrhylyqjsymhzydwldfryhbbydtssccwbxglpzmlzztqsscpjmmxjcsjytycwhycjwynsxlpemwjnmkllswtxhyyy莻cmmcwjdqdjzglljwjnkhpzggflccsczmcbltbhbqjxqdjpdjqtghglfqawbzyzjltstdhqhctcbchflqmpwdshyytqwcnztjtlbypbpdyyyxsqkxwyyflxxncwcsybmaelykkjmzzzbrxyaqjfljpfhhhxtzzxsgqqmhspgdzqwbwpjhzjdyjcqwzkthxsqlzyymysdzgrxckkhjlwpysyscsyzlrmlqsyljxbcxtlhdqzpcycykpppnsxfyzjjrcemhszmsxlxglrwgcstlrsxbygbzgztcpldjlslylymdtmtzpalcxpxjcjwtcyyzlblxbzlqmyljpghdslssdmhmbdczsxwhamlczcpjmcnhjyjnsygchskqmzzqdllkablwjqsfmocdxjrrlyqzhjmybyqlrhetfjzfrfksryxfjdwdsxxswsqjyslyxwjhsnlxyyxhbhawhhjcxwmyljcsqlkydttxbzsxfdxgxsjkhsxxybssxdpynzwrptjzczenygcxqfjykjbdmljcmqqxloxslyxxlylljdzbtymhbfsttqqwlhogyblscalzxqlhtwrrqhlstmypyxjjxmqsjpnbryxyjllyqylthylqyfmlgljdmllhfzwkzhljmlhljklj虄tlqxylmbhhlnlsxqchxcfxxlhyhjjgbyzzkbxscqdjqdsxjzsygzhhmgsxcsymxfebcqwwrbpyyjqtyqcyjhqqzyhmwffhgzfrjfcdbxndqyzpcykhjlfrzgpbxzdbbgzqstlgdtylcqmgchhmfywlzyxkjlypjhsywmqqgqzmlzjnsqxjqsyjtcbehsxfssfxzwfllbcyyjdytdthwzzfjmqqyjlmqsxlldttkhhybfpwdyysqqrnqwlgwdebdwcyygcdlkjxtmxmyjsxhybrwfymwfrxyymxysctzzdfykmldhqdlwyqnlcryjblpsxcxywlsbrrjwxhqybhtydnhhgmmywytzcsqmdssccdalwztcpqpyjllqzyjswxwzzmmglmxclmxczmxmzsqtzppjqblpgxjzhbljjhycjsnxwcxsccdlxsyjdcqcxslqyclzxlzzxmxqrjmhrhzjphmfljlmlclqnldxzlllfypngjysxcqqdcmqjzzxhnpnxzmekmxxykyqlxsxtxjxyhwdcwdzhqyybgybcyscfgfsjnzdrzzjzxrzrqjjymcanhrjtldbpyzbstjhxxzypfdwfgzzrpymtngxzqbyxmbbfcckrpjjbjegrzgyclkhzdxkknsjkcljspjyyzlqqjybzssqlllkjbcbktylccddblsppfylgydtzjyqggkqttfcxbdkdxxhybbfytyhbclpdytgdhryrnjsbtcsnyjqhklllzslydxxwbcjqsbxbfjzjcjdzfbxxbrmlazgcsnclbjdstblfrz襨swsbxbcllxxlzdjzsjpylyxyyfqf覅fbhjjjgbygjpmmmpssczjmtlyzjxswxtyledqpjmygqzjgdjlqjwjqllsdgjgygmscljjxdtygjqjqjcjzcjgdzdshqgsjggcjhqxsnjjzzbxhsgzxcxyljxyxyydfqqjhjfxdhctxjdrxysqtjxyefyyssyxjxncyzxfxcsyszxyyschshxzzzgzzzgfjdldylnpzgyjyztyqzpbxqbdztzczyxxyhhscxshcggqhjhgxwsctmzmlhyxgebdylzkkwytjzrclekestdbcykqqsayxcjxwwgsbhjszydhcsjkqcxswxfctynydpzcczjqtzwjqdzzzqzljchlsbhbydxpsxshhezdxfptjqyzzxhyaxncfzyyhxgnxmywxtzsjbkhhgymxmxqcxtsbcqsjyxhtyylybcqlmmszmjzjllcogxzaajzyhjmchhcxzsxzdznleyjjzjbhzwzzsqtjpsxztdsxjjjznyazphhyysrrqdthzhayjyjhdzjzlswclybzyecwcycrylcxnhzydzydyjdfrjjhtrsqtxyxjrjhojynxelxsfsfjzghpzsxzszdzcqzbyyklsgsjhczshdgqgxyzgxchxzjwyqwgyhksseqzzndzfkwysstclzstsymcdhjxxyweyxczaydmpxmdsxybsqmjmzjmtzqlpjyqzcgqhxjhhhxxhlhdldjqcldwbsxfzzyyschtytyjbhecxhjkgjfxbhyzjfxhwhbdzfyzbcapnpgnydmsxhkmmmamlnbyjtmpxyjmcthjbzyfcgdyhwphftgzzezsbzegpbmdskftycmhbllhgpzjxzjgzjyjzsbbqsczzlzccstpgxmjsfdcczjzdjxcybzlfcjsazfgszlybcwzzbyzdzypswyjgxzbdsysxlgzbzfygczxbzhzftpbgzgejbstgkdmfhyzzjhzllzzgjqzlsfdjsscbzgpdlfzfzszyzyzsygcxsntxchczxtzzljfzgqsqyxzjqccccdjcdxzjyqjqcgxztdlgscxzsyjjqtcclqdqztqchqqjzyezzzpbkkdgfcjfztypqyqttyjlmbdktjcpqzjdzfpjsbnjlgyjdxjdzqkzgqkxdlbzjtcjdqbxdjjjstcjnxbxcmslyjcqmtjjwwcjjnjnlllhjcwqtbzqyczczpzzdzyddcyzdzccjgtjfcdprntctjdcqtqndtjnplzbcllctdsxkjzqdpzlbznbtjdcxfczdbccjjltqqpldcgztbbzjcqdcjwynllzlzccdwllxwzlxrxntqjczxkjlsgdfqtddglrlajjtklymkqlldzytdyyjygjwyxdxfrskstcdenqmrkqzhhqkdldazfkypbggpzrebzzykyqspegjjglkqzzzslysywyzwfqznlzhlzhwcgkypqgnpgblplrrjyxcccgyhsfzfwfzywtgzxyljczwhxzjzblfflgskhyjdeyjhlpllllcygxdrzelrhgklzzyhzlyqszzjzqljzflnbhgwlczcfjwspyxnlzlxgccpzbllcxbbbbxbbcbbcrnnzccyrbdsyldcgqyyqxygmqzwtzydyjhyfwdehzdjywlccctzyjjcdedpzdztsy迲jhdymbjnyjzlxtsstphndjxxbyxqtzqddtjtdyztgwscszqflshlglbczbhdlyzjyckwtydylbnydsdsycctyszyyebgexhqddwnygyclxtdcystqmygzasccszzddlcclzrqxyyeljsbymxshztembbllyyllytdqyshymrqxkfkbfxnxsbychxbwjyhtqbpbsbwdzylkgzskyghxzjhhxjxgnljkzlyycdclfwfghljgjybxblybxqpqgztzplncybxdjyqydymrbesjyyhkxxstmxrczzywxyhybmcflyzhqyzmqxdbxbzwzmslpdmyckfmzklzcyqyczlhxfzlydqzpzygyjyzmdxdzfyfyttqtchgsfczmlccytzxjcytjmkslpzhysnwllytpzctzzcktxdhxxtqcypksmqccyyazhtjpcylzlyjbjxtpnyljyynrxcylmmnxjsmybcsysslzylljjgyldzdpqhfzzblfndsqkczfyhhgqmrdsxycstxnqqrpyjbfcxdyqfbnxejdgyqbsrcnfyyqpghyjdyzxgrhtkyleqdzntsmgklbsgbpyszbydjzsstjzstxzbhbscsbzczptqfzmqflypybbjgszmxxdjmtsyskkbjtxhjcegbsmhyjzcxtmljyxrzzqscxxqptzhmkdxxxjcljprmyygadyskqlsadhrskqxzxztcxhztlmlwxybwsyctbhjhjfcwzsjwwtkzlxqshlyczjxemplprcgltbzztlzjcyjgdtslklpllqpjmzpapxyzlaktkdnczzbncctdqqzjyjgmctxldgcszlmlhbglkfbnwzhdxphlfmkyclgxdtwzfrjejctzhydxykshwfzcqshknmqqhtchymjdjskhxzjzbzzxympajqmcdbxlsklyynwrtsqgscbpdbsgzwyhtlkssswgzzlyytnxjgmjszsxfwnlsoztxgxlsammlbwldqcylakqcqstmycfjbslxclzjclxxksbzqzlhjphqplsxscgslnhpsfqqxtxjjzlqldxzjjzdyydjnzptfcdskjfsljhylzqjzlbthydgdjfdbyazxdzhzjnhhqbygnxjjqczmlljzkspldsclbblxklelxjlbjycxjxgcnlcqplzlznjtzljgyzdzpltqcssfdmnycxgbtjdcznbgbqyqjwgkfhtnbyqzqgbkpbbyzmtjdytblsqmbsxtbnpdxklemyycjynzdtldykzzxtdxhqshygmzsjycctayrzlpwltlkxslzcggexclfxlkjrtlqjaqzncmbqdkkcxglczjzxjhptdjjmzqykqsecqzdshhadmlzfmmzbgntjnnlhbyjbrbtmlbyjdzxltjlpldlpcqdhlhzlycblcxccjadjlmcmmsshmybhbskkbhrsxxjmxsdznzpxlbbrhgghfchgmsklltsjyycqlcskywyehywhbhqywbawykqldq闏tntkhqcgdqktgpkxhcpdhtwtmssyhbwcrwxhjmkmzngwtmlkfghkjyldyycxwhyeclqhkqhttqkhffldxqwytyydesbpkyrzpjfyyzjceqdzzylattbbfjllcxdlmjsdxegygsjqxcwbxsszpdyzcxdnyxpfzqdlyjccpltxlsxyzyrxcyyydylwwndsahjsygyhgywwaxtjzdaxysrltdpssyxfnejdxyzhlxlllzhzsjnyqyqjxyjghzgjcyjchzlycdshhsgczyjgcllnyzcjyyxnfsmwfpylcyllabwddhwdxjmcxztzpmlqzhsfhzynstlldywlslxhymmylmbwwkyxyadtxylldjpybpwfxjmmmllhafdllaflbhhhbqqltzjcqjjdjtffkmmmpymhygdcqrddwrqjxnbysnmzdbxytbjhpybygtjxaahgqdqtmbstqjkbtspkjlxrbeqqhqmjjbdjwtgtbxpgbktlgqxjjjcdhxqdwjlwrfmqgwqhckryswgbtgygbwsdwdwrfhwytjjxxxjyzyslphyypayxhydqqxshxyxeskqhywbdddpplcjlhqeewjksyykdyplfjthkjltcyjhhjttbltzzcdlthqkcjqysteeywkyzyxxyysddjkllpwmcyhqgxyhcrmbxpllnqydqhxsxxwgdqbshyllpjjjthyjkyphthyyktyezyenmdshlcrpqfbgfxzbsbtlgxxjbswyysksflxlpplbbblbsfxfyzbsjssylpbbffffsscjdstzsxtryycyffsyzyzbjtbctsbsdhrtjhbytcxyjeylxcbnebjdsysyhgsjcbxbydfzwgenyhhthjhaxfwgcstbgxklstywmtmbyxjskzsxdyjrcytwxzfhmymcxlznsdjtttxrycfyjsbsdyerxhgjxbbdeynjghxgckgscymblxjmsznskgxfbnbbthfjaafxyxfpxmyfhdttcxzzpxrsywzdlybbktyqwqjpzypzjznjpzjlztfysbttslmptzrtdxqsjehbzylzdhljsqmlhtxtjecxslzzspktlzkqqyfsygywpcpqfhqhytqxzkrsgtgsqczlptxcdyyzssqzslxlzmacpcqbzyxhbsxlzdltcdjtylzjyytpzylltxjsjxhlbmytxcqrblzssfjzztnjydxmyjhlhpblcyxqjqqkzzscpzkswalqsplcczjsxgwwwygyatjbbctdkhxhkgtgpbkqyslbxbbckbmllxdzstbklggqkqlsbkkdfxrmdkbftpzfrtbbmfeeqgxkjpzsstlbztpszqzsjthljqlzbpmsmmsxlqqnhknblrddnhxdkddjcyygyfxgzlgsygmjqgkhbpmxyxlytqwlwgcpbmjxcyzydrjbhtdjyejshtmjsbyplwhlzffnypmhxqhpltbqpfbjwjdbygpnxtbfzjgsdctjshxeawzzylltyybwjkgxghlfkxtjtmszsqynzggswqsphtlsskmclzxyszqqxncjdqgzdlfnykljcjllzlmzznhydsshthxzlzjbbhqzwwycrdhlyqqjbeyfsjxthsrxwjhwpslmssgzttyeyqqwrslalhmjtqjsmxqbjjzjxzyzkxbyqxbjxshzssfglxyxzxfghkzszggylclsarjxhslllmzxelglxydjytlfbhbpnlyzfbbhptgjkwetzhkjjxzxxglljlstgshjjyqlqzfkcgnndjsszfdbctwwseqfhqjbsaqtgypjlbxbmmywxjslzhglzgnyfljbyfdjfrgsfmbyzhqfbwjsyfyjjphzbyyzffwodjrlmftmlbzgycqxcdjygzyyyydytydwegazyhxjlzyyhlrmgrjxzclhneljjthtbwjybjjbxjjtjteekhwslzplpsfazpqqbdlqjjtyyqlyzkdksqjyyjzldqcgjqyzjsycmraqthtejmfctyhypkmhycwjdcfhyyxwshctxrljgjshccyyyjltkttytmxgtcjtzayyoczlylbszywjytsjyhbyshfjlygjxxtmzyyltxxypzlxyjzyzyypnhmymdyylblhlsyygqllnjjymsoycbzgdlyxylcqyxtszegxhzglhwbljheyxtwqmakbpqcgyshhehqcmwyywljyjhyyzlljjylhzyhmgsljljxcjjyclycjbcpzjzjmmylcjlnqljjjlxxjmlszljqlycmmhcfmmfpqqmfxlqmcffqmmmmhmz黁fhhjgtthhkhslnchhyqdxtmmqdcydyxyqmyqylddcyyydazdcymdydlzfffmmycqcwzzmabtbyctdmndzggdftypcgcyttssffwbdtzqssystwjjhjytsxxylbyqhwwhxezxwznnqzjzjjqjccchyyxbzxzcyjtllcqxynjycyycynzzqyyyewyczdcjycchyjlbtzyycqwlpgpyllgkdldlgkgqbgychjx龥龦龧龨龩龪龫龬龭龮龯龰龱龲龳龴龵龶龷龸龹龺龻龼龽龾龿鿀鿁鿂鿃鿄鿅鿆鿇鿈鿉鿊鿋鿌gdm鿐鿑鿒鿓鿔鿕鿖鿗鿘鿙鿚鿛鿜鿝鿞鿟鿠鿡鿢鿣鿤鿥鿦鿧鿨鿩鿪鿫鿬鿭鿮鿯鿰鿱鿲鿳鿴鿵鿶鿷鿸鿹鿺鿻鿼鿽鿾鿿";
+
+/* 地名常见多音字校正（逐字表无法区分的少数地名） */
+const POLY = {
+  '重庆': 'cq', '厦门': 'xm', '六安': 'la', '蚌埠': 'bb', '亳州': 'bz',
+  '番禺': 'py', '涪陵': 'fl', '台州': 'tz', '丽水': 'ls', '铅山': 'ys',
+  '大埔': 'db', '涡阳': 'gy', '盱眙': 'xy', '犍为': 'qw', '会稽': 'kj',
+  '洪洞': 'hd', '乐亭': 'lt', '尉犁': 'yl'
+};
+
+function pyOf(str){
+  let out = '';
+  for (let i = 0; i < str.length; i++){
+    const c = str.charCodeAt(i);
+    if (c >= 0x4E00 && c <= 0x9FFF){
+      let hit = null;
+      for (let n = 3; n >= 2; n--){
+        const w = str.substr(i, n);
+        if (POLY[w]){ hit = w; break; }
+      }
+      if (hit){ out += POLY[hit]; i += hit.length - 1; continue; }
+      const l = PY_RAW[c - 0x4E00];
+      if (l && l !== '-') out += l;
+    } else if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)){
+      out += str[i].toLowerCase();
+    }
+  }
+  return out;
+}
+
+/* ========== 存储：文本走 localStorage（同步、秒开），图片走 IndexedDB ========== */
+const KEY = 'placebook.v1';
+let places = [];
+try{
+  const raw = localStorage.getItem(KEY);
+  if (raw) places = JSON.parse(raw) || [];
+}catch(e){ places = []; }
+if (!Array.isArray(places)) places = [];
+
+function persist(){
+  try{ localStorage.setItem(KEY, JSON.stringify(places)); }
+  catch(e){ toast('本地空间不足，保存失败'); }
+}
+
+let dbp = null;
+function db(){
+  if (!dbp) dbp = new Promise(function(res, rej){
+    const r = indexedDB.open('placebook', 1);
+    r.onupgradeneeded = function(){ r.result.createObjectStore('img'); };
+    r.onsuccess = function(){ res(r.result); };
+    r.onerror = function(){ rej(r.error); };
+  });
+  return dbp;
+}
+async function idbPut(k, v){
+  const d = await db();
+  return new Promise(function(res, rej){
+    const tx = d.transaction('img', 'readwrite');
+    tx.objectStore('img').put(v, k);
+    tx.oncomplete = function(){ res(); };
+    tx.onerror = function(){ rej(tx.error); };
+  });
+}
+async function idbGet(k){
+  const d = await db();
+  return new Promise(function(res){
+    const tx = d.transaction('img', 'readonly');
+    const rq = tx.objectStore('img').get(k);
+    rq.onsuccess = function(){ res(rq.result || null); };
+    rq.onerror = function(){ res(null); };
+  });
+}
+async function idbDel(k){
+  const d = await db();
+  return new Promise(function(res){
+    const tx = d.transaction('img', 'readwrite');
+    tx.objectStore('img').delete(k);
+    tx.oncomplete = function(){ res(); };
+    tx.onerror = function(){ res(); };
+  });
+}
+
+function uid(){
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+/* ========== 视图引用 ========== */
+const $ = function(id){ return document.getElementById(id); };
+const qEl = $('q'), listEl = $('list'), emptyEl = $('empty');
+const detailEl = $('detail'), nameEl = $('name'), noteEl = $('note'), imgsEl = $('imgs');
+const statusEl = $('status'), dmetaEl = $('dmeta'), viewerEl = $('viewer'), vimgEl = $('vimg');
+
+let cur = null;      // 当前编辑的地点
+let openId = null;   // 已打开详情的地点 id
+let query = '';
+
+/* ========== 列表 ========== */
+const TINTS = ['#1F6F5C','#B4643A','#3A6BA5','#8A5AA8','#A08427','#B0455C','#3E7C8A'];
+function tint(name){
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return TINTS[h % TINTS.length];
+}
+function esc(s){
+  return String(s).replace(/[&<>"]/g, function(ch){
+    return ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : '&quot;';
+  });
+}
+function rel(ts){
+  if (!ts) return '';
+  const diff = Date.now() - ts;
+  if (diff < 60e3) return '刚刚';
+  if (diff < 3600e3) return Math.floor(diff / 60e3) + ' 分钟前';
+  const d = new Date(ts), now = new Date();
+  const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  const same = d.toDateString() === now.toDateString();
+  if (same) return '今天 ' + hm;
+  const y = new Date(now.getTime() - 864e5);
+  if (d.toDateString() === y.toDateString()) return '昨天 ' + hm;
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+
+function searchList(){
+  const qn = query.trim().toLowerCase().replace(/\s+/g, '');
+  if (!qn) return places.slice().sort(function(a, b){ return (b.updatedAt || 0) - (a.updatedAt || 0); });
+  const out = [];
+  for (let i = 0; i < places.length; i++){
+    const p = places[i];
+    const nl = (p.name || '').toLowerCase();
+    const py = p.py || '';
+    let s = 0;
+    if (nl.indexOf(qn) === 0) s = 5;
+    else if (nl.indexOf(qn) > -1) s = 4;
+    else if (py.indexOf(qn) === 0) s = 3;
+    else if (py.indexOf(qn) > -1) s = 2;
+    if (s) out.push([s, p]);
+  }
+  out.sort(function(a, b){ return b[0] - a[0] || (b[1].updatedAt || 0) - (a[1].updatedAt || 0); });
+  return out.map(function(x){ return x[1]; });
+}
+
+function renderList(){
+  const items = searchList();
+  const hasQ = !!query.trim();
+  if (!places.length || !items.length){
+    listEl.innerHTML = '';
+    emptyEl.hidden = false;
+    $('e-title').textContent = hasQ ? '没有匹配的地点' : '还没有地点';
+    $('e-sub').innerHTML = hasQ
+      ? '换个名字或拼音首字母试试'
+      : '点右上角 <b>+</b> 记下第一个地点';
+    return;
+  }
+  emptyEl.hidden = true;
+  let html = '';
+  for (let i = 0; i < items.length; i++){
+    const p = items[i];
+    const name = (p.name || '').trim() || '未命名地点';
+    const note = (p.note || '').replace(/\s+/g, ' ').trim();
+    const n = (p.imgs || []).length;
+    html += '<div class="row" data-id="' + p.id + '" role="button" tabindex="0">'
+      + '<div class="av" style="--c:' + tint(name) + '">' + esc(Array.from(name)[0] || '·') + '</div>'
+      + '<div class="mid"><div class="nm">' + esc(name) + '</div>'
+      + '<div class="sub">' + (note ? esc(note) : '暂无备注') + '</div></div>'
+      + (n ? '<span class="cnt"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>' + n + '</span>' : '')
+      + '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
+      + '</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+/* 搜索输入 */
+qEl.addEventListener('input', function(){
+  query = qEl.value;
+  $('clear').hidden = !qEl.value;
+  renderList();
+});
+qEl.addEventListener('keydown', function(e){
+  if (e.key === 'Enter') qEl.blur();
+});
+$('clear').addEventListener('click', function(){
+  qEl.value = ''; query = '';
+  $('clear').hidden = true; renderList(); qEl.focus();
+});
+listEl.addEventListener('click', function(e){
+  const row = e.target.closest('.row');
+  if (row) openDetail(row.dataset.id);
+});
+window.addEventListener('scroll', function(){
+  $('bar').classList.toggle('scrolled', window.scrollY > 2);
+}, { passive: true });
+
+/* ========== 详情 ========== */
+function showStatus(text, dirty){
+  statusEl.textContent = text;
+  statusEl.className = 'status on' + (dirty ? ' dirty' : '');
+  clearTimeout(showStatus.t);
+  showStatus.t = setTimeout(function(){ statusEl.className = 'status'; }, 1400);
+}
+
+function openDetail(id){
+  const p = places.find(function(x){ return x.id === id; });
+  if (!p) return;
+  cur = p; openId = id;
+  nameEl.value = p.name || '';
+  noteEl.value = p.note || '';
+  autoGrow();
+  renderImgs();
+  renderMeta();
+  statusEl.className = 'status';
+  detailEl.hidden = false;
+  detailEl.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(function(){
+    detailEl.classList.add('open');
+  });
+  history.pushState({ detail: 1 }, '');
+  if (!p.name && !p.note && !(p.imgs || []).length){
+    setTimeout(function(){ nameEl.focus(); }, 260);
+  }
+}
+
+function closeDetail(fromPop){
+  if (!openId) return;
+  clearTimeout(saveTimer);
+  commit(true);
+  const p = cur;
+  const empty = !(p.name || '').trim() && !(p.note || '').trim() && !(p.imgs || []).length;
+  if (empty){
+    places = places.filter(function(x){ return x.id !== p.id; });
+    (p.imgs || []).forEach(function(k){ idbDel(k); });
+    persist();
+    renderList();
+  }
+  cur = null; openId = null;
+  detailEl.classList.remove('open');
+  document.body.style.overflow = '';
+  setTimeout(function(){
+    if (!openId){
+      detailEl.hidden = true;
+      detailEl.setAttribute('aria-hidden', 'true');
+    }
+  }, 280);
+  if (!fromPop) history.back();
+}
+$('back').addEventListener('click', function(){ closeDetail(false); });
+window.addEventListener('popstate', function(){
+  if (openId) closeDetail(true);
+});
+
+function autoGrow(){
+  noteEl.style.height = 'auto';
+  noteEl.style.height = Math.max(130, noteEl.scrollHeight) + 'px';
+}
+noteEl.addEventListener('input', function(){ autoGrow(); scheduleSave(); });
+nameEl.addEventListener('input', function(){ scheduleSave(); });
+nameEl.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); noteEl.focus(); } });
+
+/* 自动保存：输入停顿 350ms 落盘，退回/切后台立即落盘 */
+let saveTimer = null;
+function scheduleSave(){
+  showStatus('保存中…', true);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){ commit(false); }, 350);
+}
+function commit(flush){
+  if (!cur) return;
+  cur.name = nameEl.value;
+  cur.note = noteEl.value;
+  cur.py = pyOf(cur.name);
+  cur.updatedAt = Date.now();
+  persist();
+  renderList();
+  renderMeta();
+  if (!flush) showStatus('已保存', false);
+}
+document.addEventListener('visibilitychange', function(){ if (document.hidden && cur) commit(true); });
+window.addEventListener('pagehide', function(){ if (cur) commit(true); });
+
+/* ========== 图片 ========== */
+const fileEl = $('file');
+let addTile = null;
+
+function renderImgs(){
+  const ids = (cur && cur.imgs) || [];
+  imgsEl.innerHTML = '';
+  ids.forEach(function(k){
+    const d = document.createElement('button');
+    d.className = 'thumb';
+    d.setAttribute('aria-label', '查看图片');
+    const img = new Image();
+    img.alt = '';
+    d.appendChild(img);
+    d.addEventListener('click', function(){ viewImg(k); });
+    imgsEl.appendChild(d);
+    idbGet(k).then(function(src){
+      if (!src) return;
+      if (openId && cur && (cur.imgs || []).indexOf(k) > -1){
+        img.src = src;
+        img.onload = function(){ img.classList.add('in'); };
+      }
+    });
+  });
+  const add = document.createElement('button');
+  add.className = 'addimg';
+  add.setAttribute('aria-label', '添加图片');
+  add.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  add.addEventListener('click', function(){ fileEl.click(); });
+  imgsEl.appendChild(add);
+  addTile = add;
+}
+
+function renderMeta(){
+  if (!cur) return;
+  const p = cur;
+  const n = (p.imgs || []).length;
+  dmetaEl.innerHTML = '<span>更新于 ' + rel(p.updatedAt) + '</span>' + (n ? '<span>' + n + ' 张图片</span>' : '')
+    + '<span>拼音首字母 ' + (p.py ? p.py.toUpperCase() : '—') + '</span>';
+}
+
+fileEl.addEventListener('change', async function(){
+  const files = Array.prototype.slice.call(fileEl.files || []);
+  fileEl.value = '';
+  if (!files.length || !cur) return;
+  const target = cur;
+  showStatus('图片处理中…', true);
+  for (let i = 0; i < files.length; i++){
+    if (!/^image\//.test(files[i].type)) continue;
+    try{
+      const data = await compress(files[i]);
+      const k = uid();
+      await idbPut(k, data);
+      if (!target.imgs) target.imgs = [];
+      target.imgs.push(k);
+      target.updatedAt = Date.now();
+      persist();
+      if (cur === target){ renderImgs(); renderMeta(); }
+    }catch(err){
+      toast('这张图片没能保存');
+    }
+  }
+  renderList();
+  showStatus('已保存', false);
+});
+
+function compress(file){
+  return new Promise(function(resolve, reject){
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = function(){
+      const MAX = 1600;
+      let w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+      const s = Math.min(1, MAX / Math.max(w, h));
+      w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+      cx.drawImage(im, 0, 0, w, h);
+      let out = cv.toDataURL('image/jpeg', 0.82);
+      if (out.length > 900000) out = cv.toDataURL('image/jpeg', 0.62);
+      URL.revokeObjectURL(url);
+      resolve(out);
+    };
+    im.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('decode')); };
+    im.src = url;
+  });
+}
+
+/* 图片查看 */
+let viewing = null;
+function viewImg(k){
+  idbGet(k).then(function(src){
+    if (!src) return;
+    viewing = k;
+    vimgEl.src = src;
+    viewerEl.hidden = false;
+  });
+}
+$('vclose').addEventListener('click', function(){ viewerEl.hidden = true; vimgEl.src = ''; viewing = null; });
+$('vdel').addEventListener('click', async function(){
+  if (!cur || !viewing) return;
+  const k = viewing;
+  cur.imgs = (cur.imgs || []).filter(function(x){ return x !== k; });
+  cur.updatedAt = Date.now();
+  persist();
+  await idbDel(k);
+  viewerEl.hidden = true; vimgEl.src = ''; viewing = null;
+  renderImgs(); renderMeta(); renderList();
+  showStatus('已删除', false);
+});
+
+/* 删除地点 */
+$('del').addEventListener('click', function(){
+  if (!cur) return;
+  if (!confirm('删除「' + ((cur.name || '').trim() || '未命名地点') + '」？')) return;
+  const p = cur;
+  places = places.filter(function(x){ return x.id !== p.id; });
+  (p.imgs || []).forEach(function(k){ idbDel(k); });
+  persist();
+  cur = null;
+  detailEl.classList.remove('open');
+  document.body.style.overflow = '';
+  setTimeout(function(){
+    detailEl.hidden = true;
+    detailEl.setAttribute('aria-hidden', 'true');
+  }, 280);
+  openId = null;
+  history.back();
+  renderList();
+});
+
+/* 新建 */
+$('add').addEventListener('click', function(){
+  const p = {
+    id: uid(),
+    name: '',
+    note: '',
+    imgs: [],
+    py: '',
+    created: Date.now(),
+    updatedAt: Date.now()
+  };
+  places.push(p);
+  persist();
+  renderList();
+  openDetail(p.id);
+});
+
+/* ========== toast ========== */
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(function(){ t.classList.remove('on'); }, 2000);
+}
+
+/* ========== 首屏：自动聚焦搜索框，尽量唤起键盘 ========== */
+function focusSearch(){
+  if (openId) return;
+  try{ qEl.focus({ preventScroll: true }); }catch(e){ qEl.focus(); }
+}
+focusSearch();
+requestAnimationFrame(focusSearch);
+setTimeout(focusSearch, 80);
+window.addEventListener('load', focusSearch);
+// 浏览器要求用户手势才能弹出软键盘：首次触摸空白处即补上聚焦（不拦截点击）
+document.addEventListener('pointerdown', function(e){
+  if (openId || document.activeElement === qEl) return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,button,.row,.thumb,.addimg')) return;
+  focusSearch();
+}, { passive: true });
+
+/* 首次渲染 */
+renderList();
+
+/* 离线缓存（装到主屏后完全本地运行） */
+if ('serviceWorker' in navigator && location.protocol !== 'file:'){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
