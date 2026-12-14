@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#FAF9F6</color>
+    <color name="card">#FFFFFF</color>
+    <color name="line">#E9E6DF</color>
+    <color name="line2">#F0EDE7</color>
+    <color name="text">#171A18</color>
+    <color name="sub">#8B8C85</color>
+    <color name="accent">#1F6F5C</color>
+    <color name="danger">#D9534F</color>
+    <color name="chev">#CFCBC2</color>
+</resources>
