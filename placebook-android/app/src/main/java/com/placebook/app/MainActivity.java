@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PICK = 101;
     private static final String PLACES_FILE = "places.json";
+    private static final String TAGS_FILE = "tags.json";
+    private static final int TAG_DISPLAY_MAX = 15;
 
     private static final int[] TINTS = {
             0xFF1F6F5C, 0xFFB4643A, 0xFF3A6BA5, 0xFF8A5AA8,
@@ -75,11 +77,14 @@ public class MainActivity extends Activity {
         String name = "";
         String note = "";
         String py = "";
+        long createdAt = 0L;
         long updatedAt = 0L;
         final ArrayList<String> imgs = new ArrayList<>();
+        final ArrayList<String> tags = new ArrayList<>();
     }
 
     private final ArrayList<Place> places = new ArrayList<>();
+    private final ArrayList<String> tagLib = new ArrayList<>();
     private Place cur;
     private boolean detailOpen = false;
     private String query = "";
@@ -97,6 +102,7 @@ public class MainActivity extends Activity {
     private EditText nameEt;
     private EditText noteEt;
     private LinearLayout imgBox;
+    private FlowLayout tagBox;
     private TextView statusTv;
     private TextView metaTv;
 
@@ -144,6 +150,7 @@ public class MainActivity extends Activity {
 
         loadPyTable();
         loadPlaces();
+        loadTags();
 
         setContentView(R.layout.activity_main);
         bindViews();
@@ -169,8 +176,11 @@ public class MainActivity extends Activity {
         nameEt = findViewById(R.id.name);
         noteEt = findViewById(R.id.note);
         imgBox = findViewById(R.id.imgBox);
+        tagBox = findViewById(R.id.tagBox);
         statusTv = findViewById(R.id.status);
         metaTv = findViewById(R.id.meta);
+
+        tagBox.setGap(dp(8), dp(8));
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -302,11 +312,19 @@ public class MainActivity extends Activity {
                 p.note = o.optString("note", "");
                 p.py = o.optString("py", "");
                 p.updatedAt = o.optLong("updatedAt", 0L);
+                p.createdAt = o.optLong("createdAt", p.updatedAt);
                 JSONArray im = o.optJSONArray("imgs");
                 if (im != null) {
                     for (int j = 0; j < im.length(); j++) {
                         String id = im.optString(j, "");
                         if (!id.isEmpty()) p.imgs.add(id);
+                    }
+                }
+                JSONArray tg = o.optJSONArray("tags");
+                if (tg != null) {
+                    for (int j = 0; j < tg.length(); j++) {
+                        String t = tg.optString(j, "").trim();
+                        if (!t.isEmpty() && !p.tags.contains(t)) p.tags.add(t);
                     }
                 }
                 if (p.py.isEmpty()) p.py = pyOf(p.name);
@@ -330,10 +348,14 @@ public class MainActivity extends Activity {
                 o.put("name", p.name);
                 o.put("note", p.note);
                 o.put("py", p.py);
+                o.put("createdAt", p.createdAt);
                 o.put("updatedAt", p.updatedAt);
                 JSONArray im = new JSONArray();
                 for (String k : p.imgs) im.put(k);
                 o.put("imgs", im);
+                JSONArray tg = new JSONArray();
+                for (String t : p.tags) tg.put(t);
+                o.put("tags", tg);
                 arr.put(o);
             }
             File tmp = new File(getFilesDir(), PLACES_FILE + ".tmp");
@@ -348,6 +370,51 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             toast("本地保存失败");
+        }
+    }
+
+    private void loadTags() {
+        File f = new File(getFilesDir(), TAGS_FILE);
+        if (f.exists()) {
+            BufferedReader br = null;
+            try {
+                br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                JSONArray arr = new JSONArray(sb.toString());
+                for (int i = 0; i < arr.length(); i++) {
+                    String t = arr.optString(i, "").trim();
+                    if (!t.isEmpty() && !tagLib.contains(t)) tagLib.add(t);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try {
+                    if (br != null) br.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        for (Place p : places) {
+            for (String t : p.tags) {
+                if (!tagLib.contains(t)) tagLib.add(t);
+            }
+        }
+    }
+
+    private void saveTags() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (String t : tagLib) arr.put(t);
+            File tmp = new File(getFilesDir(), TAGS_FILE + ".tmp");
+            FileOutputStream fos = new FileOutputStream(tmp);
+            fos.write(arr.toString().getBytes("UTF-8"));
+            fos.flush();
+            fos.getFD().sync();
+            fos.close();
+            File dst = new File(getFilesDir(), TAGS_FILE);
+            if (!tmp.renameTo(dst)) tmp.delete();
+        } catch (Exception ignored) {
         }
     }
 
@@ -421,9 +488,20 @@ public class MainActivity extends Activity {
             av.setText(firstChar(name));
 
             String preview = p.note.replaceAll("\\s+", " ").trim();
-            String subText = preview.isEmpty() ? "暂无备注" : preview;
-            if (!p.imgs.isEmpty()) subText = subText + " · " + p.imgs.size() + " 张图片";
-            sub.setText(subText);
+            StringBuilder subText = new StringBuilder();
+            if (!p.tags.isEmpty()) {
+                subText.append("#").append(ellipsize(p.tags.get(0), TAG_DISPLAY_MAX));
+            }
+            if (!preview.isEmpty()) {
+                if (subText.length() > 0) subText.append("  ·  ");
+                subText.append(preview);
+            } else if (subText.length() == 0) {
+                subText.append("暂无备注");
+            }
+            if (!p.imgs.isEmpty()) {
+                subText.append("  ·  ").append(p.imgs.size()).append(" 张图片");
+            }
+            sub.setText(subText.toString());
 
             row.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -451,7 +529,7 @@ public class MainActivity extends Activity {
             Collections.sort(all, new Comparator<Place>() {
                 @Override
                 public int compare(Place a, Place b) {
-                    return Long.compare(b.updatedAt, a.updatedAt);
+                    return Long.compare(createdOf(b), createdOf(a));
                 }
             });
             return all;
@@ -462,10 +540,34 @@ public class MainActivity extends Activity {
             String n = p.name == null ? "" : p.name.toLowerCase(Locale.ROOT);
             String py = p.py == null ? "" : p.py;
             int s = 0;
-            if (n.startsWith(q)) s = 5;
-            else if (n.contains(q)) s = 4;
-            else if (py.startsWith(q)) s = 3;
-            else if (py.contains(q)) s = 2;
+            if (n.startsWith(q)) {
+                s = 60;
+            } else if (n.contains(q)) {
+                s = 50;
+            } else {
+                for (String t : p.tags) {
+                    String tl = t.toLowerCase(Locale.ROOT);
+                    if (tl.equals(q)) {
+                        s = Math.max(s, 45);
+                    } else if (tl.contains(q)) {
+                        s = Math.max(s, 35);
+                    }
+                }
+                if (s == 0) {
+                    if (py.startsWith(q)) s = 40;
+                    else if (py.contains(q)) s = 25;
+                }
+                if (s == 0 && !p.tags.isEmpty()) {
+                    StringBuilder joined = new StringBuilder();
+                    for (String t : p.tags) joined.append(t);
+                    String tagPy = pyOf(joined.toString());
+                    if (tagPy.startsWith(q)) s = 30;
+                    else if (tagPy.contains(q)) s = 20;
+                }
+                if (s == 0 && p.note != null && p.note.toLowerCase(Locale.ROOT).contains(q)) {
+                    s = 10;
+                }
+            }
             if (s > 0) {
                 score.put(p, s);
                 res.add(p);
@@ -477,16 +579,21 @@ public class MainActivity extends Activity {
                 int sa = score.get(a) == null ? 0 : score.get(a);
                 int sb = score.get(b) == null ? 0 : score.get(b);
                 if (sa != sb) return sb - sa;
-                return Long.compare(b.updatedAt, a.updatedAt);
+                return Long.compare(createdOf(b), createdOf(a));
             }
         });
         return res;
     }
 
+    private long createdOf(Place p) {
+        return p.createdAt > 0 ? p.createdAt : p.updatedAt;
+    }
+
     private void createPlace() {
         Place p = new Place();
         p.id = newId();
-        p.updatedAt = System.currentTimeMillis();
+        p.createdAt = System.currentTimeMillis();
+        p.updatedAt = p.createdAt;
         places.add(p);
         save();
         renderList();
@@ -503,6 +610,7 @@ public class MainActivity extends Activity {
         noteEt.setText(p.note);
         binding = false;
         statusTv.setText("");
+        renderTags();
         renderImgs();
         renderMeta();
         hideIme(search);
@@ -583,10 +691,199 @@ public class MainActivity extends Activity {
     private void renderMeta() {
         if (cur == null) return;
         StringBuilder sb = new StringBuilder();
-        sb.append("更新于 ").append(rel(cur.updatedAt));
+        sb.append("创建于 ").append(rel(createdOf(cur)));
+        sb.append("　·　更新于 ").append(rel(cur.updatedAt));
         if (!cur.imgs.isEmpty()) sb.append("　·　").append(cur.imgs.size()).append(" 张图片");
+        if (!cur.tags.isEmpty()) sb.append("　·　").append(cur.tags.size()).append(" 个标签");
         sb.append("　·　首字母 ").append(cur.py.isEmpty() ? "—" : cur.py.toUpperCase(Locale.ROOT));
         metaTv.setText(sb.toString());
+    }
+
+    /* ------------------------- 标签 ------------------------- */
+
+    private void renderTags() {
+        tagBox.removeAllViews();
+        if (cur == null) return;
+        for (final String t : new ArrayList<>(cur.tags)) {
+            tagBox.addView(makeTagChip(t));
+        }
+        tagBox.addView(makeAddTagChip());
+    }
+
+    private View makeTagChip(final String tag) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(9));
+        bg.setColor(Color.argb(30, 31, 111, 92));
+        box.setBackground(bg);
+
+        TextView tv = new TextView(this);
+        tv.setText(ellipsize(tag, TAG_DISPLAY_MAX));
+        tv.setTextSize(13);
+        tv.setTextColor(color(R.color.accent));
+        tv.setPadding(dp(10), dp(6), dp(4), dp(6));
+        box.addView(tv);
+
+        TextView x = new TextView(this);
+        x.setText("×");
+        x.setTextSize(14);
+        x.setTextColor(color(R.color.accent));
+        x.setPadding(dp(2), dp(5), dp(10), dp(6));
+        x.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (cur == null) return;
+                cur.tags.remove(tag);
+                cur.updatedAt = System.currentTimeMillis();
+                save();
+                renderTags();
+                renderMeta();
+                renderList();
+                showStatus("已保存");
+            }
+        });
+        box.addView(x);
+        return box;
+    }
+
+    private View makeAddTagChip() {
+        TextView add = new TextView(this);
+        add.setText("+ 标签");
+        add.setTextSize(13);
+        add.setTextColor(color(R.color.sub));
+        add.setBackgroundResource(R.drawable.bg_dash);
+        add.setPadding(dp(10), dp(6), dp(10), dp(6));
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTagPicker();
+            }
+        });
+        return add;
+    }
+
+    private void showTagPicker() {
+        if (cur == null) return;
+        final Place target = cur;
+        final LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(16), dp(20), dp(4));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText input = new EditText(this);
+        input.setHint("新标签");
+        input.setSingleLine(true);
+        input.setTextSize(15);
+        input.setBackgroundResource(R.drawable.bg_search);
+        input.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(input, ilp);
+
+        TextView add = new TextView(this);
+        add.setText("添加");
+        add.setTextColor(color(R.color.accent));
+        add.setTextSize(15);
+        add.setTypeface(null, android.graphics.Typeface.BOLD);
+        add.setPadding(dp(14), dp(10), dp(4), dp(10));
+        row.addView(add);
+        root.addView(row);
+
+        final List<String> avail = new ArrayList<>();
+        for (String t : tagLib) {
+            if (!target.tags.contains(t)) avail.add(t);
+        }
+
+        final AlertDialog[] holder = new AlertDialog[1];
+
+        if (!avail.isEmpty()) {
+            TextView label = new TextView(this);
+            label.setText("已有标签");
+            label.setTextColor(color(R.color.sub));
+            label.setTextSize(12);
+            label.setPadding(0, dp(16), 0, dp(8));
+            root.addView(label);
+
+            FlowLayout flow = new FlowLayout(this);
+            flow.setGap(dp(8), dp(8));
+            for (final String t : avail) {
+                TextView chip = new TextView(this);
+                chip.setText(ellipsize(t, TAG_DISPLAY_MAX));
+                chip.setTextSize(13);
+                chip.setTextColor(color(R.color.text));
+                chip.setBackgroundResource(R.drawable.bg_tile);
+                chip.setPadding(dp(10), dp(6), dp(10), dp(6));
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addTagToPlace(t);
+                        if (holder[0] != null) holder[0].dismiss();
+                    }
+                });
+                flow.addView(chip);
+            }
+            ScrollView sv = new ScrollView(this);
+            sv.addView(flow);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+            root.addView(sv, slp);
+        }
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("添加标签")
+                .setView(root)
+                .setNegativeButton("关闭", null)
+                .create();
+        holder[0] = dlg;
+
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String t = input.getText().toString().trim();
+                if (t.isEmpty()) {
+                    toast("标签不能为空");
+                    return;
+                }
+                addTagToPlace(t);
+                dlg.dismiss();
+            }
+        });
+
+        dlg.show();
+        dlg.getWindow().setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        input.requestFocus();
+    }
+
+    private void addTagToPlace(String raw) {
+        if (cur == null) return;
+        String t = raw == null ? "" : raw.trim();
+        if (t.isEmpty()) return;
+        if (t.codePointCount(0, t.length()) > 40) {
+            t = t.substring(0, t.offsetByCodePoints(0, 40));
+        }
+        if (!cur.tags.contains(t)) cur.tags.add(t);
+        if (!tagLib.contains(t)) {
+            tagLib.add(t);
+            saveTags();
+        }
+        cur.updatedAt = System.currentTimeMillis();
+        save();
+        renderTags();
+        renderMeta();
+        renderList();
+        showStatus("已保存");
+    }
+
+    private String ellipsize(String s, int max) {
+        if (s == null) return "";
+        if (s.codePointCount(0, s.length()) <= max) return s;
+        return s.substring(0, s.offsetByCodePoints(0, max)) + "…";
     }
 
     private void confirmDeletePlace() {

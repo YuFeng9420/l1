@@ -258,11 +258,26 @@
                     android:textColorHint="#B4B5AE"
                     android:textSize="16sp" />
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:letterSpacing="0.06"
+                    android:text="@string/label_tags"
+                    android:textColor="@color/sub"
+                    android:textSize="11.5sp" />
+
+                <com.placebook.app.FlowLayout
+                    android:id="@+id/tagBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
                 <LinearLayout
                     android:id="@+id/imgBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="16dp"
                     android:orientation="vertical" />
 
                 <TextView
